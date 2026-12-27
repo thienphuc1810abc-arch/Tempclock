@@ -6,8 +6,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Compile and package
-        run: bash build.sh
-      - uses: actions/upload-artifact@v4
+                run: bash build.sh
         with:
           name: TempClock-ipa
           path: TempClock-unsigned.ipa
