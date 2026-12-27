@@ -4,9 +4,10 @@ import AVKit
 struct Sensor: Identifiable { let id: Int; let name: String; let c: Double }
 
 final class Monitor: NSObject, ObservableObject, AVPictureInPictureControllerDelegate, AVPictureInPictureSampleBufferPlaybackDelegate {
-        @Published var cpu = "–"
+    @Published var cpu = "–"
     @Published var gpu = "–"
     @Published var clock = "–"
+    @Published var ram = "–"
     @Published var note = ""
     @Published var sensors: [Sensor] = []
     let layer = AVSampleBufferDisplayLayer()
@@ -35,16 +36,17 @@ final class Monitor: NSObject, ObservableObject, AVPictureInPictureControllerDel
     }
 
     private func update(_ list: [Sensor], _ ghz: Double) {
+        let live = list.filter { !$0.name.hasPrefix("Max:") && !$0.name.hasPrefix("Avg:") }
         func hottest(_ keys: [String]) -> String? {
-            list.filter { s in keys.contains { s.name.localizedCaseInsensitiveContains($0) } }
+            live.filter { s in keys.contains(where: { s.name.contains($0) }) && abs(s.c - 30) > 0.05 }
                 .map(\.c).max().map { String(format: "%.1f°C", $0) }
         }
-        let die = hottest(["tdie"])
-        let c = hottest(["CPU", "pACC", "eACC"]), g = hottest(["GPU"])
-        cpu = c ?? die ?? "N/A"
-        gpu = g ?? die ?? "N/A"
-        note = (c == nil || g == nil) ? "Shared chip reading: no separate CPU/GPU sensor found." : ""
-        clock = String(format: "%.2f GHz", ghz)
+        cpu = hottest(["pACC", "eACC"]) ?? hottest(["tdie"]) ?? "N/A"
+        gpu = hottest(["GPU"]) ?? "idle"
+        note = gpu == "idle" ? "No live GPU reading right now." : ""
+        ram = String(format: "%.1f/%.1f GB", ram_used() / 1_073_741_824, Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824)
+        let background = UIApplication.shared.applicationState != .active
+        clock = String(format: "%.2f GHz", ghz) + (background ? " bg" : "")
         sensors = list.sorted { $0.name < $1.name }
         draw()
     }
@@ -61,19 +63,19 @@ final class Monitor: NSObject, ObservableObject, AVPictureInPictureControllerDel
     private func draw() {
         var pb: CVPixelBuffer?
         let attrs = [kCVPixelBufferIOSurfacePropertiesKey: [String: Any]()] as CFDictionary
-        CVPixelBufferCreate(nil, 640, 300, kCVPixelFormatType_32BGRA, attrs, &pb)
+        CVPixelBufferCreate(nil, 640, 380, kCVPixelFormatType_32BGRA, attrs, &pb)
         guard let pb else { return }
         CVPixelBufferLockBaseAddress(pb, [])
-        if let ctx = CGContext(data: CVPixelBufferGetBaseAddress(pb), width: 640, height: 300, bitsPerComponent: 8,
+        if let ctx = CGContext(data: CVPixelBufferGetBaseAddress(pb), width: 640, height: 380, bitsPerComponent: 8,
             bytesPerRow: CVPixelBufferGetBytesPerRow(pb), space: CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) {
             ctx.setFillColor(UIColor.black.cgColor)
-            ctx.fill(CGRect(x: 0, y: 0, width: 640, height: 300))
-            ctx.translateBy(x: 0, y: 300); ctx.scaleBy(x: 1, y: -1)
+            ctx.fill(CGRect(x: 0, y: 0, width: 640, height: 380))
+            ctx.translateBy(x: 0, y: 380); ctx.scaleBy(x: 1, y: -1)
             UIGraphicsPushContext(ctx)
-            let text = "CPU   \(cpu)\nGPU   \(gpu)\nCLK   \(clock)"
+            let text = "CPU   \(cpu)\nGPU   \(gpu)\nCLK   \(clock)\nRAM   \(ram)"
             (text as NSString).draw(at: CGPoint(x: 40, y: 25), withAttributes: [
-                .font: UIFont.monospacedSystemFont(ofSize: 64, weight: .bold), .foregroundColor: UIColor.green])
+                .font: UIFont.monospacedSystemFont(ofSize: 56, weight: .bold), .foregroundColor: UIColor.green])
             UIGraphicsPopContext()
         }
         CVPixelBufferUnlockBaseAddress(pb, [])
@@ -121,11 +123,12 @@ struct Preview: UIViewRepresentable {
                 Section {
                     LabeledContent("CPU temperature", value: m.cpu)
                     LabeledContent("GPU temperature", value: m.gpu)
-                    LabeledContent("CPU clock (estimate)", value: m.clock)
+                    LabeledContent("CPU clock (this app's core)", value: m.clock)
+                    LabeledContent("RAM used", value: m.ram)
                     if !m.note.isEmpty { Text(m.note).font(.footnote) }
                 }
                 Section("Floating window") {
-                    Preview(layer: m.layer).aspectRatio(640.0 / 300.0, contentMode: .fit)
+                    Preview(layer: m.layer).aspectRatio(640.0 / 380.0, contentMode: .fit)
                     Button("Open / close floating window") { m.toggle() }
                 }
                 Section("All sensors") {

@@ -3,6 +3,7 @@
 #include <dlfcn.h>
 #include <stdint.h>
 #include <time.h>
+#include <mach/mach.h>
 #include "Sensors.h"
 
 int read_temps(Reading *out, int max) {
@@ -59,4 +60,14 @@ double cpu_ghz(void) {
         if (ns && 8e6 / ns > best) best = 8e6 / ns;
     }
     return best;
+}
+
+double ram_used(void) {
+    vm_statistics64_data_t v;
+    mach_msg_type_number_t n = HOST_VM_INFO64_COUNT;
+    vm_size_t page = 0;
+    host_t host = mach_host_self();
+    host_page_size(host, &page);
+    if (host_statistics64(host, HOST_VM_INFO64, (host_info64_t)&v, &n) != KERN_SUCCESS) return 0;
+    return ((double)v.active_count + v.wire_count + v.compressor_page_count) * page;
 }
