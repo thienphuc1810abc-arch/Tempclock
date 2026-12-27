@@ -4,7 +4,10 @@ import AVKit
 struct Sensor: Identifiable { let id: Int; let name: String; let c: Double }
 
 final class Monitor: NSObject, ObservableObject, AVPictureInPictureControllerDelegate, AVPictureInPictureSampleBufferPlaybackDelegate {
-    @Published var cpu = "–", gpu = "–", clock = "–", note = ""
+        @Published var cpu = "–"
+    @Published var gpu = "–"
+    @Published var clock = "–"
+    @Published var note = ""
     @Published var sensors: [Sensor] = []
     let layer = AVSampleBufferDisplayLayer()
     private var pip: AVPictureInPictureController?
