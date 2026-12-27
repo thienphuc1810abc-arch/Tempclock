@@ -1,0 +1,19 @@
+name: Build IPA
+on: [workflow_dispatch, push]
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and package
+        run: |
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          mkdir -p Payload/TempClock.app
+          xcrun --sdk iphoneos clang -target arm64-apple-ios17.0 -isysroot "$SDK" -O2 -c Sensors.c -o Sensors.o
+          xcrun --sdk iphoneos swiftc -target arm64-apple-ios17.0 -sdk "$SDK" -swift-version 5 -O -parse-as-library -import-objc-header Sensors.h App.swift Sensors.o -o Payload/TempClock.app/TempClock
+          cp Info.plist Payload/TempClock.app/
+          zip -qr TempClock-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TempClock-ipa
+          path: TempClock-unsigned.ipa
